@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Contract Escrow - Ký Quỹ Giao Dịch Trực Tuyến Blockchain</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Header -->
+  <header>
+    <div class="logo-container">
+      <div class="logo-icon">🛡️</div>
+      <div class="logo-text">
+        <h1>Decentralized Escrow DApp</h1>
+        <p>Hệ thống Ký quỹ Giao dịch Trực tuyến trên Công nghệ Blockchain</p>
+      </div>
+    </div>
+
+    <div class="header-controls">
+      <!-- Selector đổi vai trò tài khoản -->
+      <div class="account-selector-box">
+        <label for="accountSelect">🎭 Đang đóng vai:</label>
+        <select id="accountSelect" onchange="onAccountChange()">
+          <!-- Tự động load danh sách tài khoản -->
+        </select>
+      </div>
+
+      <div class="user-badge" id="activeAccountBadge">
+        <span>Ví: Đang tải...</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Time Travel Bar -->
+  <div class="time-travel-bar">
+    <div class="time-info">
+      <span>⏰ <b>Thời gian khối:</b> <span id="blockTimeDisplay">Đang tải...</span></span>
+    </div>
+    <div class="time-actions">
+      <span style="color: var(--text-muted); font-size: 0.78rem; align-self: center;">Tua nhanh để kiểm tra:</span>
+      <button class="btn-time" onclick="advanceTime(3600)">+1 Giờ</button>
+      <button class="btn-time" onclick="advanceTime(86400)">+1 Ngày</button>
+      <button class="btn-time" onclick="advanceTime(86400 * 3)">+3 Ngày</button>
+      <button class="btn-time" onclick="advanceTime(86400 * 7)">+7 Ngày</button>
+      <button class="btn-time" style="background: rgba(239, 68, 68, 0.2); border-color: #ef4444;" onclick="resetSimulator()">🔄 Reset Mạng</button>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main>
+    <!-- Thống kê tổng quan -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon" style="background: rgba(59, 130, 246, 0.15); color: #60a5fa;">💰</div>
+        <div class="stat-content">
+          <h3>Tổng Tiền Trong Smart Contract</h3>
+          <p id="statContractBalance">0.0 ETH</p>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon" style="background: rgba(16, 185, 129, 0.15); color: #34d399;">📦</div>
+        <div class="stat-content">
+          <h3>Tổng Đơn Hàng Ký Quỹ</h3>
+          <p id="statTotalOrders">0</p>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24;">⏳</div>
+        <div class="stat-content">
+          <h3>Đơn Hàng Đang Khóa Tiền</h3>
+          <p id="statActiveOrders">0</p>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-icon" style="background: rgba(139, 92, 246, 0.15); color: #a78bfa;">📑</div>
+        <div class="stat-content">
+          <h3>Địa Chỉ Smart Contract</h3>
+          <p style="font-size: 0.92rem; font-family: monospace;" id="statContractAddr">0x5FbD...80aa3</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Thanh điều hướng Tabs -->
+    <div class="tabs-nav">
+      <button class="tab-btn active" onclick="switchTab('ordersTab', this)">
+        📋 Quản Lý Đơn Hàng (<span id="ordersCountBadge">0</span>)
+      </button>
+      <button class="tab-btn" onclick="switchTab('createTab', this)">
+        ➕ Tạo Đơn Hàng Mới
+      </button>
+      <button class="tab-btn" onclick="switchTab('solidityTab', this)">
+        📜 Mã Nguồn Solidity & ABI
+      </button>
+      <button class="tab-btn" onclick="switchTab('eventsTab', this)">
+        ⚡ Nhật Ký Sự Kiện On-Chain
+      </button>
+    </div>
+
+    <!-- TAB 1: DANH SÁCH ĐƠN HÀNG KÈM BỘ LỌC & TÌM KIẾM -->
+    <div id="ordersTab" class="tab-pane active">
+      
+      <!-- Thanh công cụ Tìm kiếm & Lọc nâng cao -->
+      <div class="filter-toolbar">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="inputSearchOrders" placeholder="Tìm theo Mã đơn, Sản phẩm, Mã vận đơn, Địa chỉ ví..." oninput="onSearchFilterChange()">
+        </div>
+
+        <div class="filter-group">
+          <div class="filter-pills">
+            <button class="pill-btn active" data-filter="all" onclick="setQuickFilter('all', this)">Tất Cả</button>
+            <button class="pill-btn" data-filter="mine" onclick="setQuickFilter('mine', this)">Đơn Của Tôi</button>
+            <button class="pill-btn" data-filter="funded" onclick="setQuickFilter('funded', this)">Đang Khóa Tiền</button>
+            <button class="pill-btn" data-filter="shipped" onclick="setQuickFilter('shipped', this)">Đang Giao Hàng</button>
+            <button class="pill-btn" data-filter="disputed" onclick="setQuickFilter('disputed', this)">Tranh Chấp</button>
+            <button class="pill-btn" data-filter="completed" onclick="setQuickFilter('completed', this)">Hoàn Tất</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ordersList" class="orders-container">
+        <!-- Render các đơn hàng ở đây -->
+      </div>
+    </div>
+
+    <!-- TAB 2: TẠO ĐƠN HÀNG MỚI -->
+    <div id="createTab" class="tab-pane">
+      <div class="form-card">
+        
+        <!-- Mẫu tạo nhanh (Quick Presets) -->
+        <div style="margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+          <h2 style="font-size: 1.25rem;">Khởi Tạo Hợp Đồng Ký Quỹ Mới</h2>
+          <div style="display: flex; gap: 0.4rem; align-items: center;">
+            <span style="font-size: 0.8rem; color: var(--text-muted);">Mẫu nhanh:</span>
+            <button type="button" class="btn-time" onclick="applyPreset('tech')">💻 Đồ Công Nghệ</button>
+            <button type="button" class="btn-time" onclick="applyPreset('freelance')">🎨 Thiết Kế / Code</button>
+            <button type="button" class="btn-time" onclick="applyPreset('license')">🔑 Bản Quyền Số</button>
+          </div>
+        </div>
+
+        <form id="createEscrowForm" onsubmit="handleCreateEscrow(event)">
+          
+          <div class="form-group">
+            <label>Mô tả hàng hóa hoặc dịch vụ trực tuyến:</label>
+            <input type="text" id="inputDesc" placeholder="Ví dụ: Laptop Dell XPS 15 hoặc Hợp đồng phát triển phần mềm" required>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Ví Người Mua:</label>
+              <input type="text" id="inputBuyer" readonly style="background: rgba(255,255,255,0.03); opacity: 0.85;">
+            </div>
+            <div class="form-group">
+              <label>Ví Người Bán:</label>
+              <select id="selectSeller" required></select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Trọng Tài Phân Xử:</label>
+              <select id="selectArbiter" required></select>
+            </div>
+            <div class="form-group">
+              <label>Đơn Vị Tiền Tệ:</label>
+              <select id="selectCurrency" onchange="onCurrencyChange()">
+                <option value="ETH">ETH (Ethereum)</option>
+                <option value="USDT">USDT (Tether USD)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Số tiền ký quỹ:</label>
+              <input type="number" id="inputAmount" step="0.01" min="0.01" value="1.0" required>
+            </div>
+            <div class="form-group">
+              <label>Hạn người bán gửi hàng (Ngày):</label>
+              <input type="number" id="inputShippingDays" min="1" value="3" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Phí sàn nền tảng (%):</label>
+            <input type="number" id="inputFeePercent" step="0.1" min="0" max="5" value="1.0" required>
+          </div>
+
+          <div class="form-group" style="display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem;">
+            <input type="checkbox" id="checkFundNow" checked style="width: auto;">
+            <label for="checkFundNow" style="margin-bottom: 0; cursor: pointer;">
+              Nạp tiền ký quỹ ngay lập tức khi tạo đơn
+            </label>
+          </div>
+
+          <button type="submit" class="btn-primary" style="margin-top: 1.25rem;">
+            🚀 Khởi Tạo Đơn Hàng & Khóa Tiền Ký Quỹ
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- TAB 3: MÃ NGUỒN SOLIDITY & ABI -->
+    <div id="solidityTab" class="tab-pane">
+      <div style="margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center;">
+        <h3>Mã Nguồn Smart Contract: contracts/Escrow.sol</h3>
+        <button class="btn-action btn-outline" onclick="copySolidityCode()">📋 Sao Chép Code</button>
+      </div>
+      <pre class="code-viewer" id="solidityCodeViewer">// Đang tải mã nguồn hợp đồng...</pre>
+    </div>
+
+    <!-- TAB 4: NHẬT KÝ SỰ KIỆN BLOCKCHAIN -->
+    <div id="eventsTab" class="tab-pane">
+      <h3 style="margin-bottom: 1rem;">Lịch Sử Sự Kiện Trên Blockchain</h3>
+      <div id="eventsList">
+        <!-- Render danh sách events -->
+      </div>
+    </div>
+  </main>
+
+  <!-- MODAL: GIAO HÀNG (SHIPMENT) -->
+  <div id="modalShip" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Xác Nhận Đã Giao Hàng</h3>
+        <button class="modal-close" onclick="closeModal('modalShip')">&times;</button>
+      </div>
+      <form onsubmit="handleShipSubmit(event)">
+        <input type="hidden" id="shipTxId">
+        <div class="form-group">
+          <label>Mã vận đơn hoặc liên kết bàn giao số:</label>
+          <input type="text" id="shipTracking" placeholder="Ví dụ: VNPOST-VN123456 hoặc liên kết Google Drive / GitHub" required>
+        </div>
+        <div class="form-group">
+          <label>Thời gian cho Người mua kiểm tra (Ngày):</label>
+          <input type="number" id="shipInspectionDays" min="1" value="3" required>
+        </div>
+        <button type="submit" class="btn-primary">📦 Cập Nhật Đã Gửi Hàng</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: KHIẾU NẠI TRANH CHẤP KÈM BẰNG CHỨNG -->
+  <div id="modalDispute" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 style="color: #ef4444;">Mở Tranh Chấp & Yêu Cầu Trọng Tài Phán Quyết</h3>
+        <button class="modal-close" onclick="closeModal('modalDispute')">&times;</button>
+      </div>
+      <form onsubmit="handleDisputeSubmit(event)">
+        <input type="hidden" id="disputeTxId">
+        <div class="form-group">
+          <label>Lý do khiếu nại:</label>
+          <textarea id="disputeReason" rows="3" placeholder="Mô tả sự cố: hàng lỗi, sai mô tả hoặc không nhận được hàng..." required></textarea>
+        </div>
+        <div class="form-group">
+          <label>Đường dẫn hình ảnh hoặc video bằng chứng (Tùy chọn):</label>
+          <input type="text" id="disputeEvidence" placeholder="https://imgur.com/image-proof hoặc liên kết IPFS / Drive">
+        </div>
+        <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1rem;">
+          ⚠️ Khi mở tranh chấp, tiền sẽ bị đóng băng cho đến khi Trọng tài xem xét bằng chứng và đưa ra phán quyết.
+        </p>
+        <button type="submit" class="btn-primary" style="background: var(--danger);">🚨 Gửi Đơn Khiếu Nại</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PHÁN QUYẾT TRANH CHẤP -->
+  <div id="modalResolve" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 style="color: #a855f7;">⚖️ Trọng Tài Phán Quyết Tranh Chấp</h3>
+        <button class="modal-close" onclick="closeModal('modalResolve')">&times;</button>
+      </div>
+      <div id="resolveEvidenceBox" style="margin-bottom: 1rem; display: none;"></div>
+      <form onsubmit="handleResolveSubmit(event)">
+        <input type="hidden" id="resolveTxId">
+        <div class="form-group">
+          <label>Tỷ lệ hoàn trả cho Người Mua:</label>
+          <input type="range" id="buyerPercentSlider" min="0" max="100" value="50" oninput="updateSliderLabels(this.value)">
+          <div style="display: flex; justify-content: space-between; margin-top: 0.5rem; font-weight: 700; font-size: 0.95rem;">
+            <span style="color: #60a5fa;" id="buyerPercentLabel">Người Mua: 50%</span>
+            <span style="color: #34d399;" id="sellerPercentLabel">Người Bán: 50%</span>
+          </div>
+        </div>
+        <button type="submit" class="btn-primary" style="background: var(--purple);">⚖️ Thi Hành Phán Quyết On-Chain</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ĐÁNH GIÁ NGƯỜI BÁN (RATING & REVIEW) -->
+  <div id="modalRate" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>⭐ Đánh Giá Uy Tín Người Bán</h3>
+        <button class="modal-close" onclick="closeModal('modalRate')">&times;</button>
+      </div>
+      <form onsubmit="handleRateSubmit(event)">
+        <input type="hidden" id="rateTxId">
+        <div class="form-group" style="text-align: center;">
+          <label style="margin-bottom: 0.5rem;">Chọn số sao đánh giá:</label>
+          <div class="star-rating-box" id="starRatingBox">
+            <span onclick="setRatingStars(1)">★</span>
+            <span onclick="setRatingStars(2)">★</span>
+            <span onclick="setRatingStars(3)">★</span>
+            <span onclick="setRatingStars(4)">★</span>
+            <span onclick="setRatingStars(5)">★</span>
+          </div>
+          <input type="hidden" id="inputRatingScore" value="5">
+        </div>
+        <div class="form-group">
+          <label>Nhận xét về chất lượng sản phẩm & dịch vụ:</label>
+          <textarea id="inputRatingComment" rows="3" placeholder="Người bán giao hàng nhanh, sản phẩm đúng như cam kết..."></textarea>
+        </div>
+        <button type="submit" class="btn-primary">Gửi Đánh Giá On-Chain</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: BIÊN LAI GIAO DỊCH BLOCKCHAIN (RECEIPT) -->
+  <div id="modalReceipt" class="modal-overlay">
+    <div class="modal-content" style="max-width: 580px;">
+      <div class="modal-header">
+        <h3>Biên Lai Giao Dịch Ký Quỹ</h3>
+        <button class="modal-close" onclick="closeModal('modalReceipt')">&times;</button>
+      </div>
+      <div id="receiptContent" class="receipt-paper">
+        <!-- Render nội dung hóa đơn -->
+      </div>
+      <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+        <button class="btn-action btn-outline" style="flex: 1;" onclick="window.print()">🖨️ In Biên Lai</button>
+        <button class="btn-action btn-primary" style="flex: 1;" onclick="closeModal('modalReceipt')">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Thông báo Toast -->
+  <div id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
